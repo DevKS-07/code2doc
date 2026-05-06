@@ -1,6 +1,6 @@
 // Resolves the final AppConfig by merging three layers in priority order:
 //   1. defaultConfig (lowest) — safe fallbacks, no API keys required
-//   2. ai-doc-gen.config.json in the target directory — project-level settings
+//   2. code2doc.config.json in the target directory — project-level settings
 //   3. Environment variables (highest) — CI/CD overrides and secrets
 // Every CLI command calls loadConfig() at startup and passes the result into
 // createContext(), which distributes it to every layer of the pipeline.
@@ -12,7 +12,7 @@ import { defaultConfig } from './defaultConfig';
 
 dotenv.config();
 
-const CONFIG_FILE = 'ai-doc-gen.config.json';
+const CONFIG_FILE = 'code2doc.config.json';
 
 export function loadConfig(cwd: string = process.cwd()): AppConfig {
   const configPath = path.join(cwd, CONFIG_FILE);

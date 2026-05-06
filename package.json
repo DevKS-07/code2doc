@@ -1,15 +1,15 @@
 {
-  "name": "ai-doc-gen",
+  "name": "code2doc",
   "version": "0.1.0",
-  "description": "CodeScribe AI — AI-Enhanced Semantic Documentation Generator",
+  "description": "Code2Doc AI — AI-Enhanced Semantic Documentation Generator",
   "main": "dist/src/index.js",
   "bin": {
-    "ai-doc-gen": "./dist/bin/ai-doc-gen.js"
+    "code2doc": "./dist/bin/code2doc.js"
   },
   "scripts": {
     "build": "tsc",
-    "dev": "ts-node bin/ai-doc-gen.ts",
-    "start": "node dist/bin/ai-doc-gen.js",
+    "dev": "ts-node bin/code2doc.ts",
+    "start": "node dist/bin/code2doc.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "typecheck": "tsc --noEmit",

@@ -9,8 +9,8 @@ export function buildCLI(): Command {
   const program = new Command();
 
   program
-    .name('ai-doc-gen')
-    .description('CodeScribe AI — Semantic Documentation Generator')
+    .name('code2doc')
+    .description('Code2Doc AI — Semantic Documentation Generator')
     .version(VERSION);
 
   program

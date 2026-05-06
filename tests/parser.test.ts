@@ -7,7 +7,7 @@ describe('Parser', () => {
   let tmpFile: string;
 
   beforeEach(() => {
-    tmpFile = path.join(os.tmpdir(), `codescribe-test-${Date.now()}.ts`);
+    tmpFile = path.join(os.tmpdir(), `code2doc-test-${Date.now()}.ts`);
   });
 
   afterEach(() => {

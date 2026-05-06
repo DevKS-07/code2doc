@@ -1,4 +1,4 @@
-# CodeScribe AI
+# Code2Doc AI
 
 > AI-Enhanced Semantic Documentation Generator for JavaScript & TypeScript codebases.
 
@@ -9,16 +9,16 @@ npm install
 npm run build
 
 # Initialize the semantic index for a project
-ai-doc-gen init --dir /path/to/your/project
+code2doc init --dir /path/to/your/project
 
 # Generate documentation
-ai-doc-gen generate --dir /path/to/your/project
+code2doc generate --dir /path/to/your/project
 
 # Explain the codebase
-ai-doc-gen explain --dir /path/to/your/project
+code2doc explain --dir /path/to/your/project
 
 # Output a dependency graph
-ai-doc-gen graph --dir /path/to/your/project --type dependency
+code2doc graph --dir /path/to/your/project --type dependency
 ```
 
 ## Configuration
@@ -30,7 +30,7 @@ LLM_PROVIDER=openai      # openai | anthropic | local | mock
 OPENAI_API_KEY=sk-...
 ```
 
-Or create `ai-doc-gen.config.json` in your project root:
+Or create `code2doc.config.json` in your project root:
 
 ```json
 {

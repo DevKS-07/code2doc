@@ -8,7 +8,7 @@ export async function initCommand(options: { dir?: string }): Promise<void> {
   const config = loadConfig(rootDir);
 
   logger.setLevel(config.logLevel);
-  logger.info(`Initializing CodeScribe AI for ${rootDir}`);
+  logger.info(`Initializing Code2Doc AI for ${rootDir}`);
 
   const indexManager = new IndexManager(config.semantic.dir);
 
@@ -20,5 +20,5 @@ export async function initCommand(options: { dir?: string }): Promise<void> {
   logger.info(`LLM provider : ${config.llm.provider} / ${config.llm.model}`);
   logger.info(`Output dir   : ${config.output.dir}`);
   logger.info(`Semantic dir : ${config.semantic.dir}`);
-  logger.success('Run `ai-doc-gen generate` to generate documentation.');
+  logger.success('Run `code2doc generate` to generate documentation.');
 }

@@ -1,5 +1,5 @@
 // TypeScript interfaces for the application configuration object (AppConfig).
-// configLoader.ts merges three sources — defaultConfig, ai-doc-gen.config.json,
+// configLoader.ts merges three sources — defaultConfig, code2doc.config.json,
 // and environment variables — into a single AppConfig that is passed through
 // the entire pipeline via PipelineContext. Adding a new config option means
 // extending one of these interfaces and updating defaultConfig.ts to match.

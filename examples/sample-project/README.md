@@ -1,6 +1,6 @@
 # sample-project
 
-A minimal TypeScript project for testing and demoing CodeScribe AI.
+A minimal TypeScript project for testing and demoing Code2Doc AI.
 
 ## Files
 
@@ -11,6 +11,6 @@ A minimal TypeScript project for testing and demoing CodeScribe AI.
 ## Try it
 
 ```bash
-# From the ai-doc-gen root:
+# From the code2doc root:
 npm run dev -- generate --dir examples/sample-project --provider mock
 ```

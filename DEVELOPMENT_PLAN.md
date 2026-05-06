@@ -1,4 +1,4 @@
-# CodeScribe AI — Development Plan
+# Code2Doc AI — Development Plan
 
 **Document version:** 1.1
 **Status:** Active
@@ -34,7 +34,7 @@
 
 ## 1. Executive Summary
 
-CodeScribe AI is an AI-enhanced semantic documentation generator for JavaScript and TypeScript codebases. The system combines static AST analysis, graph-based reasoning, and optional LLM enhancement to produce function-, module-, and repository-level documentation with minimal manual effort.
+Code2Doc AI is an AI-enhanced semantic documentation generator for JavaScript and TypeScript codebases. The system combines static AST analysis, graph-based reasoning, and optional LLM enhancement to produce function-, module-, and repository-level documentation with minimal manual effort.
 
 This plan covers the full development lifecycle from the current scaffolded state (Phase 0, complete) through the v1.0 release on npm. Work is organised into **10 phases** across **11 architectural layers**. Each phase is independently shippable as an internal alpha — at no point do we sit on broken infrastructure for more than a sprint.
 
@@ -75,7 +75,7 @@ The system is layered. Each layer has a single responsibility and a well-defined
             ┌─────────────────────────┼─────────────────────────┐
             │                         │                         │
     ┌───────▼───────┐         ┌───────▼───────┐         ┌───────▼───────┐
-    │    Parser     │────────▶│   Analyzer    │────────▶│     Graph     │
+    │    Parser     │────────▶│   Analyzer    │───────▶│     Graph     │
     └───────────────┘         └───────────────┘         └───────────────┘
                                                                 │
                                                        ┌────────▼────────┐
@@ -120,7 +120,7 @@ The system is layered. Each layer has a single responsibility and a well-defined
 
 ## 3. Getting Started for Contributors
 
-This section is for any developer — junior or senior — picking up work on CodeScribe AI for the first time.
+This section is for any developer — junior or senior — picking up work on Code2Doc AI for the first time.
 
 ### 3.1 Prerequisites
 
@@ -143,7 +143,7 @@ If a concept in this document is unfamiliar, check the [Glossary](#19-glossary) 
 
 ```bash
 git clone <repo-url>
-cd ai-doc-gen
+cd code2doc
 npm install
 npm run typecheck    # should pass
 npm test             # should pass (some tests are stubs)
@@ -400,7 +400,7 @@ Before requesting review, every PR must satisfy:
 
 #### F3.4 — Index inspection CLI (0.5 days, Junior-friendly)
 
-- New CLI subcommand: `ai-doc-gen inspect` — prints index metadata, file count, last-update time, list of stale entries
+- New CLI subcommand: `code2doc inspect` — prints index metadata, file count, last-update time, list of stale entries
 - Helps debugging during development
 
 **Files:** new `src/cli/commands/inspect.ts`, `src/cli/index.ts`
@@ -410,7 +410,7 @@ Before requesting review, every PR must satisfy:
 - After first `generate`, second `generate` with no source changes produces no LLM calls and completes in under 2 seconds (NFR 6.1 stretch)
 - Modifying one file in `examples/sample-project/` triggers reparse of exactly one file
 - Corrupting `graph.json` produces a clean error and offers to reinitialise
-- `ai-doc-gen inspect` shows accurate file counts and timestamps
+- `code2doc inspect` shows accurate file counts and timestamps
 
 ### 7.3 Risks & mitigations
 
@@ -491,7 +491,7 @@ docs/
 
 ### 8.2 Acceptance criteria
 
-- `ai-doc-gen generate --provider mock` on `examples/sample-project/` produces:
+- `code2doc generate --provider mock` on `examples/sample-project/` produces:
   - `docs/README.md` with project overview, file tree, stats
   - `docs/modules/math.md`, `utils.md`, `index.md` with full function listings
   - `docs/diagrams/dependency-graph.md` rendering correctly in GitHub markdown viewer
@@ -662,7 +662,7 @@ docs/
 
 #### F7.4 — Watch mode (1 day, Mid)
 
-- `ai-doc-gen generate --watch`
+- `code2doc generate --watch`
 - File-system watcher (`chokidar`) re-runs incrementally on save
 - Debounce 500ms to avoid mid-save partial writes
 - Useful for live-editing docs
@@ -672,7 +672,7 @@ docs/
 #### F7.5 — CLI UX polish (0.5 days, Junior-friendly)
 
 - `--help` examples for each command
-- Helpful errors with suggested next steps (e.g. "No semantic index found. Run `ai-doc-gen init` first.")
+- Helpful errors with suggested next steps (e.g. "No semantic index found. Run `code2doc init` first.")
 - Coloured diff view for incremental updates
 
 **Files:** `src/cli/**`, `src/utils/logger.ts`
@@ -768,7 +768,7 @@ docs/
 
 - Top-level error boundary with structured error reports
 - Errors written to `.semantic/errors.log`
-- `ai-doc-gen doctor` subcommand to diagnose installation problems (Tree-sitter native bindings, API key presence, Node version)
+- `code2doc doctor` subcommand to diagnose installation problems (Tree-sitter native bindings, API key presence, Node version)
 
 **Files:** `src/core/pipeline.ts`, new `src/cli/commands/doctor.ts`
 
@@ -809,7 +809,7 @@ docs/
 
 - Pre-publish hook: typecheck + tests + benchmark
 - `files` field in `package.json` to publish only `dist/`, `bin/`, `README.md`, `LICENSE`
-- Smoke test the published package: `npx ai-doc-gen --version` from a fresh tmp directory
+- Smoke test the published package: `npx code2doc --version` from a fresh tmp directory
 
 **Files:** `package.json`, new `scripts/prepublish.ts`
 
@@ -827,7 +827,7 @@ docs/
 - Use Vitepress (lighter than Docusaurus, faster build)
 - Pages: Getting Started, Configuration, Providers, Plugin Guide, FAQ
 - Self-host on GitHub Pages
-- Dogfood: site is generated using CodeScribe AI itself for the API reference
+- Dogfood: site is generated using Code2Doc AI itself for the API reference
 
 **Files:** new `website/` directory
 
@@ -841,8 +841,8 @@ docs/
 
 ### 14.2 Acceptance criteria
 
-- `npm install -g ai-doc-gen` works on a clean machine (Linux, macOS, Windows)
-- `ai-doc-gen --help` runs in under 200ms (cold start)
+- `npm install -g code2doc` works on a clean machine (Linux, macOS, Windows)
+- `code2doc --help` runs in under 200ms (cold start)
 - Public docs site live and deployed on every push to main
 - Demo video / screencast posted to README
 
@@ -875,7 +875,7 @@ docs/
 
 ### 15.3 Documentation (dogfooding)
 
-- Once Phase 4 ships, every PR runs CodeScribe AI on itself
+- Once Phase 4 ships, every PR runs Code2Doc AI on itself
 - Generated docs published to GitHub Pages on every merge to main
 - Discrepancies between hand-written README and generated docs are a code smell
 
@@ -955,7 +955,7 @@ Definitions for jargon used throughout this document. If a term is unfamiliar, l
 | **Content-addressed** | Storage / lookup keyed by a hash of the content rather than a name or path. Detects changes without comparing content directly. |
 | **Contract test** | A test that verifies an implementation conforms to an interface, run identically against multiple implementations. We use this for LLM providers in F5. |
 | **Dirty bit** | A flag indicating a piece of data needs recomputing. "Propagation" = marking dependents dirty so they recompute too. |
-| **Dogfooding** | Using your own product on itself. We dogfood by running CodeScribe AI on its own source code. |
+| **Dogfooding** | Using your own product on itself. We dogfood by running Code2Doc AI on its own source code. |
 | **HNSW** | Hierarchical Navigable Small World. An approximate-nearest-neighbour algorithm for fast vector search at scale (>10k vectors). |
 | **JSDoc / TSDoc** | Comment formats for documenting JavaScript / TypeScript APIs (e.g. `@param`, `@returns`). TSDoc is a stricter, TS-flavoured spec. |
 | **LOC** | Lines of Code. A rough size metric. |

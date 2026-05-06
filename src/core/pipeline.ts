@@ -86,7 +86,7 @@ export async function runExplainPipeline(ctx: PipelineContext): Promise<void> {
   const summaries = ctx.summaries ?? ctx.indexManager.loadSummaries();
 
   if (!graph) {
-    logger.error("No semantic index found. Run `ai-doc-gen generate` first.");
+    logger.error("No semantic index found. Run `code2doc generate` first.");
     process.exit(1);
   }
 

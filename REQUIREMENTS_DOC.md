@@ -8,7 +8,7 @@
 
 ## 1.1 Product Name
 
-**Working Title:** CodeScribe AI
+**Working Title:** Code2Doc AI
 
 ---
 
@@ -105,10 +105,10 @@ This includes:
 ### Commands:
 
 ```bash
-ai-doc-gen init
-ai-doc-gen generate
-ai-doc-gen explain
-ai-doc-gen graph
+code2doc init
+code2doc generate
+code2doc explain
+code2doc graph
 ```
 
 ---
@@ -232,7 +232,7 @@ ai-doc-gen graph
 ### Command:
 
 ```bash
-ai-doc-gen explain
+code2doc explain
 ```
 
 ### Output:
@@ -411,9 +411,9 @@ Output
 
 # 14. Recommended Project Structure
 ```
-ai-doc-gen/ 
+code2doc/ 
 ├── bin/                         # CLI entry point
-│   └── ai-doc-gen.ts
+│   └── code2doc.ts
 
 ├── src/
 │   ├── cli/                     # CLI commands & argument parsing

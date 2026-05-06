@@ -15,7 +15,7 @@ dist/
 # Semantic index (runtime-generated on each run)
 .semantic/
 
-# Generated documentation output (produced by `ai-doc-gen generate`)
+# Generated documentation output (produced by `code2doc generate`)
 docs/
 
 # Test coverage reports
