@@ -8,6 +8,8 @@ export interface ParamNode {
   type?: string;
   optional: boolean;
   defaultValue?: string;
+  rest?: boolean;
+  destructured?: boolean;
 }
 
 export interface PropertyNode {
@@ -23,7 +25,11 @@ export interface FunctionNode {
   returnType?: string;
   body?: string;
   isAsync: boolean;
+  isGenerator?: boolean;
   isExported: boolean;
+  isStatic?: boolean;
+  visibility?: 'public' | 'private' | 'protected';
+  decorators?: string[];
   startLine: number;
   endLine: number;
   filePath: string;
@@ -34,6 +40,8 @@ export interface ClassNode {
   methods: FunctionNode[];
   properties: PropertyNode[];
   superClass?: string;
+  interfaces?: string[];
+  isAbstract?: boolean;
   isExported: boolean;
   startLine: number;
   endLine: number;
@@ -45,12 +53,17 @@ export interface ImportNode {
   specifiers: string[];
   isDefault: boolean;
   isNamespace: boolean;
+  alias?: string;
+  isTypeOnly?: boolean;
+  isDynamic?: boolean;
 }
 
 export interface ExportNode {
   name: string;
   isDefault: boolean;
   kind: 'function' | 'class' | 'variable' | 'type';
+  source?: string;
+  isReExport?: boolean;
 }
 
 export interface ParsedFile {

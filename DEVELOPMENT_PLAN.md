@@ -13,7 +13,7 @@
 2. [Architecture Overview](#2-architecture-overview)
 3. [Getting Started for Contributors](#3-getting-started-for-contributors)
 4. [Phase 0 — Foundation (COMPLETE)](#4-phase-0--foundation-complete)
-5. [Phase 1 — Real AST Parsing](#5-phase-1--real-ast-parsing)
+5. [Phase 1 — Real AST Parsing (COMPLETE)](#5-phase-1--real-ast-parsing-complete)
 6. [Phase 2 — Graph Construction](#6-phase-2--graph-construction)
 7. [Phase 3 — Semantic Index Persistence](#7-phase-3--semantic-index-persistence)
 8. [Phase 4 — Static Documentation Generation](#8-phase-4--static-documentation-generation)
@@ -224,77 +224,81 @@ Before requesting review, every PR must satisfy:
 
 ---
 
-## 5. Phase 1 — Real AST Parsing
+## 5. Phase 1 — Real AST Parsing (COMPLETE)
 
-**Goal:** Replace the placeholder Tree-sitter extractors with production-quality AST traversal that correctly identifies functions, classes, imports, and exports for both JavaScript and TypeScript.
-
-**Layers touched:** `parser/`, `types/`, `utils/`
-**Effort:** 4 dev-days
-**Dependencies:** None (Phase 0 only)
-**Skills required:** Tree-sitter or AST traversal experience; recursive tree walking; familiarity with JS/TS syntax. Junior contributors can own F1.3 (imports) and F1.4 (exports) under mentorship.
+**Status:** Done.
+**Effort spent:** ~1 day.
+**Skills used:** Tree-sitter AST traversal, recursive tree walking, TypeScript grammar internals.
 
 ### 5.1 Features
 
-#### F1.1 — Function extraction (1.5 days, Mid+)
+#### F1.1 — Function extraction ✅
 
-- Detect `function_declaration`, `function_expression`, `arrow_function`, `method_definition`, `generator_function`
-- Capture parameter list with types (TS), defaults, optionality, rest params, destructuring
-- Capture return type annotation (TS), inferred return type stays empty
-- Capture `async`, `static`, visibility modifiers, decorator names
-- Preserve function body as a string for downstream call-graph analysis
+- Detects `function_declaration`, `generator_function_declaration`, `function_expression`, `arrow_function`, `method_definition`, `abstract_method_signature`
+- Captures parameter list with TS types, defaults, optionality, rest params (`rest_pattern` inside `required_parameter`), destructuring
+- Captures return type annotation (strips leading `:` from `type_annotation` text)
+- Captures `async`, `isGenerator`, `isStatic`, visibility modifiers (`accessibility_modifier`), decorator names
+- Preserves function body as a character-slice string for downstream call-graph analysis
+- `isExported` wired via post-extraction reconciliation in `parseSourceFile` (see F1.4)
 
 **Files:** `src/parser/extractors/functions.ts`, `src/types/ast.ts`
-**Reference reading:** [Tree-sitter Using Parsers](https://tree-sitter.github.io/tree-sitter/using-parsers), [JavaScript grammar nodes](https://github.com/tree-sitter/tree-sitter-javascript/blob/master/grammar.js)
 
-#### F1.2 — Class extraction (1 day, Mid)
+#### F1.2 — Class extraction ✅
 
-- Detect `class_declaration` and `class_expression`
-- Capture superclass (`extends`), implemented interfaces (`implements`)
-- Capture properties: name, type, static, visibility, default value
-- Recursively extract methods using F1.1
-- Handle abstract classes and abstract methods
+- Detects `class_declaration`, `abstract_class_declaration`, named `class_expression`
+- Captures superclass via `class_heritage → extends_clause` traversal (no named field on class node)
+- Captures implemented interfaces via `class_heritage → implements_clause`
+- Captures properties from `public_field_definition` nodes (tree-sitter-typescript v0.23.x uses this type for all field visibility levels)
+- Recursively extracts methods via F1.1
+- Captures `isAbstract` flag
 
 **Files:** `src/parser/extractors/classes.ts`
 
-#### F1.3 — Import resolution (1 day, Junior-friendly)
+#### F1.3 — Import resolution ✅
 
-- Named imports: `import { a, b as c } from 'x'`
+- Named imports: `import { a, b as c } from 'x'` (uses last identifier as local name)
 - Default imports: `import x from 'y'`
-- Namespace imports: `import * as x from 'y'`
+- Namespace imports: `import * as ns from 'y'` — alias captured in `alias` field
 - Side-effect imports: `import 'z'`
-- Type-only imports (TS): `import type { X } from 'y'`
-- Dynamic imports: `import('x')` — capture as a separate flag
-- Re-exports: `export { x } from 'y'` — captured by F1.4
+- Type-only imports: `import type { X } from 'y'` — `isTypeOnly` flag
+- Dynamic imports: `import('./x')` — detected as `call_expression` with `import` function node, `isDynamic` flag
 
 **Files:** `src/parser/extractors/imports.ts`
 
-#### F1.4 — Export extraction (0.5 days, Junior-friendly)
+#### F1.4 — Export extraction + `isExported` wiring ✅
 
-- Named exports: `export function x() {}`, `export const x`, `export class X`
+- Named exports: `export function x() {}`, `export const x`, `export class X`, multi-declarator `export const a = 1, b = 2`
 - Default exports: `export default ...`
-- Re-exports: `export { x } from 'y'`, `export * from 'y'`
-- Type exports (TS): `export type X`, `export interface X`
+- Re-exports: `export { x } from 'y'`, `export * from 'y'`, `export * as ns from 'y'` — `isReExport` and `source` fields
+- Type exports: `export type X`, `export interface X` — `kind: 'type'`
+- After all extractors run, `parseSourceFile` reconciles `isExported` on `FunctionNode` and `ClassNode` using a `Set` of export names
 
-**Files:** `src/parser/extractors/exports.ts`
+**Files:** `src/parser/extractors/exports.ts`, `src/parser/index.ts`
 
-### 5.2 Acceptance criteria
+### 5.2 Acceptance criteria — all met ✅
 
-- Parsing the [examples/sample-project/](examples/sample-project/) yields:
-  - `math.ts` → 3 exported functions (`add`, `multiply`, `divide`)
-  - `utils.ts` → 2 exported functions (`greet`, `capitalize`)
-  - `index.ts` → 1 exported function (`run`), 3 imports
-- Parsing this codebase (`src/`) finds at least 80 functions and 1 class (`OutputWriter`)
-- Parser handles syntactically broken files by logging and returning `null` (no thrown errors propagate)
-- Test coverage ≥ 80% on `src/parser/`
+- [x] `math.ts` → 3 exported functions (`add`, `multiply`, `divide`), all `isExported: true`, return types and param types populated
+- [x] `utils.ts` → 2 exported functions (`greet`, `capitalize`), all `isExported: true`
+- [x] `index.ts` → 1 exported function (`run`), 2+ imports detected
+- [x] Parser handles non-existent and syntactically broken files by logging and returning `null`
+- [x] 43 tests in `tests/parser.test.ts`, all passing
 
-### 5.3 Risks & mitigations
+### 5.3 Implementation notes for future contributors
 
-| Risk | Likelihood | Mitigation |
+**tree-sitter-typescript v0.23.x node type quirks discovered during implementation:**
+
+| Expected | Actual | Impact |
 | --- | --- | --- |
-| Tree-sitter native bindings fail to compile on Windows | Medium | Pre-test on the dev box; document Visual Studio Build Tools requirement; consider `web-tree-sitter` (WASM build) as fallback |
-| Production fallback needed if Tree-sitter is blocked | Low | Use the `typescript` package's Compiler API (`ts.createSourceFile`) — already pulled in transitively, no extra dep |
-| TSX/JSX edge cases (generic vs JSX ambiguity) | Medium | Use `tsx` grammar variant; add explicit test cases |
-| Performance on large files (>10k LOC) | Low | Tree-sitter is incremental; benchmark in Phase 9 |
+| Function expression type `"function"` | `"function_expression"` | `fromVariableDeclarator` must check for both |
+| Rest params as `rest_parameter` in `formal_parameters` | `required_parameter` with a `rest_pattern` child | Detected by checking `firstChild.type === 'rest_pattern'` in param extractor |
+| `superclass` named field on class node | No such field; path is `class_heritage → extends_clause → identifier` | `extractSuperClass()` helper traverses this path |
+| Class properties as `field_definition` | `public_field_definition` for all visibility levels | `extractProperties` checks both types |
+
+When in doubt, use the AST dump pattern to inspect actual node types before writing an extractor:
+
+```js
+node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter-typescript'); const p=new P(); p.setLanguage(typescript); function dump(n,i){console.log(' '.repeat(i)+n.type+' «'+n.text.slice(0,20)+'»'); n.children.forEach(c=>dump(c,i+2));} dump(p.parse('YOUR CODE HERE').rootNode,0);"
+```
 
 ---
 

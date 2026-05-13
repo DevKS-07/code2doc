@@ -11,13 +11,22 @@ export async function parseSourceFile(filePath: string): Promise<ParsedFile | nu
     const { tree, source, language } = parseFile(filePath);
     const ast = tree.rootNode;
 
+    const exports = extractExports(ast, source);
+    const exportedNames = new Set(exports.map(e => e.name));
+
+    const functions = extractFunctions(ast, filePath, source);
+    const classes = extractClasses(ast, filePath, source);
+
+    for (const fn of functions) fn.isExported = exportedNames.has(fn.name);
+    for (const cls of classes) cls.isExported = exportedNames.has(cls.name);
+
     return {
       filePath,
       language,
-      functions: extractFunctions(ast, filePath, source),
-      classes: extractClasses(ast, filePath, source),
+      functions,
+      classes,
       imports: extractImports(ast, source),
-      exports: extractExports(ast, source),
+      exports,
       rawSource: source,
     };
   } catch (err) {
