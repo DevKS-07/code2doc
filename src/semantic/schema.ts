@@ -1,3 +1,5 @@
+import { ModuleDoc } from '../types';
+
 export interface SemanticMetadata {
   version: string;
   createdAt: string;
@@ -11,6 +13,7 @@ export interface SemanticSummaries {
   functions: Record<string, string>;
   modules: Record<string, string>;
   repo?: string;
+  moduleDocs?: Record<string, ModuleDoc>;
 }
 
 export interface SemanticEmbeddings {

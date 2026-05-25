@@ -4,6 +4,7 @@ import { initCommand } from "./commands/init";
 import { generateCommand } from "./commands/generate";
 import { explainCommand } from "./commands/explain";
 import { graphCommand } from "./commands/graph";
+import { inspectCommand } from "./commands/inspect";
 
 export function buildCLI(): Command {
   const program = new Command();
@@ -44,6 +45,12 @@ export function buildCLI(): Command {
     .option("-d, --dir <path>", "Target directory (default: cwd)")
     .option("-t, --type <type>", "Graph type: dependency | call", "dependency")
     .action(graphCommand);
+
+  program
+    .command("inspect")
+    .description("Show semantic index status: file counts, graph stats, and changes since last run")
+    .option("-d, --dir <path>", "Target directory (default: cwd)")
+    .action(inspectCommand);
 
   return program;
 }

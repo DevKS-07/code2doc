@@ -1,57 +1,84 @@
-import * as path from "path";
-import { PipelineContext } from "./context";
-import { scanFiles } from "../utils/fileScanner";
-import { buildFileHashMap } from "../utils/hash";
-import { parseFiles } from "../parser";
-import { buildFullGraph } from "../graph/graphBuilder";
-import { buildContext as buildRetrieverContext } from "../retriever/contextBuilder";
-import { generateModuleDoc } from "../generator/moduleDocs";
-import { generateRepoDoc } from "../generator/readmeGenerator";
+import * as path from 'path';
+import { PipelineContext } from './context';
+import { scanFiles } from '../utils/fileScanner';
+import { buildRelativeHashMap } from '../utils/hash';
+import { parseFiles } from '../parser';
+import { buildFullGraph } from '../graph/graphBuilder';
+import { buildContext as buildRetrieverContext } from '../retriever/contextBuilder';
+import { generateModuleDoc } from '../generator/moduleDocs';
+import { generateRepoDoc } from '../generator/readmeGenerator';
 import {
   generateMermaidDependencyDiagram,
   generateMermaidCallDiagram,
-} from "../generator/diagramGenerator";
-import { generateExplain } from "../generator/explainGenerator";
-import { runTask } from "./taskRunner";
-import { logger } from "../utils/logger";
-import { ModuleDoc } from "../types";
+} from '../generator/diagramGenerator';
+import { generateExplain } from '../generator/explainGenerator';
+import { runTask } from './taskRunner';
+import { logger } from '../utils/logger';
+import { ModuleDoc } from '../types';
+import { computeDiff } from '../semantic/diffEngine';
 
 export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
-  const { files, total } = await runTask("Scanning files", () =>
+  const { files, total } = await runTask('Scanning files', () =>
     scanFiles(ctx.rootDir, ctx.config.include, ctx.config.exclude),
   );
   logger.info(`Found ${total} source files`);
 
-  const parsedFiles = await runTask("Parsing source files", () =>
-    parseFiles(files),
+  // ── Incremental change detection ──────────────────────────────────────────
+  const currentHashes = buildRelativeHashMap(files, ctx.rootDir);
+  const isFirstRun = !ctx.indexManager.exists();
+  const changed = ctx.indexManager.getChangedFiles(currentHashes);
+  const hasChanges =
+    changed.added.length + changed.modified.length + changed.deleted.length > 0;
+
+  if (!isFirstRun && !hasChanges) {
+    logger.success('Nothing changed — docs are up to date.');
+    return;
+  }
+
+  // ── Parse only what changed (full parse on first run) ────────────────────
+  const filesToParse = isFirstRun
+    ? files
+    : files.filter(fp => {
+        const rel = path.relative(ctx.rootDir, fp).replace(/\\/g, '/');
+        return changed.added.includes(rel) || changed.modified.includes(rel);
+      });
+
+  const parsedFiles = await runTask('Parsing source files', () =>
+    parseFiles(filesToParse),
   );
   ctx.parsedFiles = parsedFiles;
-  logger.info(`Parsed ${parsedFiles.length} files`);
+  logger.info(`Parsed ${parsedFiles.length} file(s)`);
 
-  const graph = await runTask("Building graph", async () => {
-    const g = buildFullGraph(parsedFiles, ctx.rootDir);
-    ctx.indexManager.saveGraph(g);
+  // ── Build / merge graph ───────────────────────────────────────────────────
+  const existingGraph = ctx.indexManager.loadGraph();
+  const diffResult = computeDiff(existingGraph, changed, parsedFiles, ctx.rootDir);
+  ctx.graph = diffResult.updatedGraph;
+  ctx.indexManager.saveGraph(diffResult.updatedGraph);
+  ctx.indexManager.updateMetadata({ fileHashes: currentHashes, totalFiles: total });
 
-    const hashes = buildFileHashMap(files);
-    ctx.indexManager.updateMetadata({
-      fileHashes: hashes,
-      totalFiles: files.length,
-    });
-
-    return g;
-  });
-  ctx.graph = graph;
-
+  // ── Documentation generation ──────────────────────────────────────────────
   ctx.writer.init();
 
+  const cachedSummaries = ctx.indexManager.loadSummaries();
+  const cachedModuleDocs: Record<string, ModuleDoc> = cachedSummaries?.moduleDocs ?? {};
+  const redocumentSet = new Set(diffResult.redocument);
   const emptySummaries = { functions: {}, modules: {} };
-  const moduleDocs: ModuleDoc[] = []; // todo: Collect module docs to generate README later (NEED TO VERIFY THIS CHANGE)
+  const freshModuleDocs: ModuleDoc[] = [];
 
   for (const parsed of parsedFiles) {
+    const relPath = path.relative(ctx.rootDir, parsed.filePath).replace(/\\/g, '/');
+
+    if (!redocumentSet.has(relPath) && cachedModuleDocs[relPath]) {
+      // Unchanged — use cached doc, skip LLM
+      freshModuleDocs.push(cachedModuleDocs[relPath]);
+      ctx.writer.writeModuleDoc(cachedModuleDocs[relPath]);
+      continue;
+    }
+
     const retrieverCtx = buildRetrieverContext(
       parsed.filePath,
-      graph,
-      ctx.summaries ?? emptySummaries,
+      diffResult.updatedGraph,
+      cachedSummaries ?? emptySummaries,
       parsedFiles,
     );
     const doc = await generateModuleDoc(
@@ -61,21 +88,40 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
       ctx.config.output.includePrivate,
     );
     ctx.writer.writeModuleDoc(doc);
-    moduleDocs.push(doc);
+    freshModuleDocs.push(doc);
+    cachedModuleDocs[relPath] = doc;
   }
 
+  // Include cached docs for files not re-parsed (truly unchanged, not deleted)
+  const deletedSet = new Set(changed.deleted);
+  for (const [relPath, doc] of Object.entries(cachedModuleDocs)) {
+    const alreadyIncluded = freshModuleDocs.some(
+      d => path.relative(ctx.rootDir, d.filePath).replace(/\\/g, '/') === relPath,
+    );
+    if (!alreadyIncluded && !deletedSet.has(relPath)) {
+      freshModuleDocs.push(doc);
+    }
+  }
+
+  // Persist updated module doc cache
+  ctx.indexManager.saveSummaries({
+    ...(cachedSummaries ?? emptySummaries),
+    moduleDocs: cachedModuleDocs,
+  });
+
+  // ── README + diagrams ─────────────────────────────────────────────────────
   const repoName = path.basename(ctx.rootDir);
-  const repoDoc = await runTask("Generating README", () =>
-    generateRepoDoc(moduleDocs, repoName, ctx.llm),
+  const repoDoc = await runTask('Generating README', () =>
+    generateRepoDoc(freshModuleDocs, repoName, ctx.llm),
   );
   ctx.writer.writeRepoDoc(repoDoc);
 
-  await runTask("Writing diagrams", async () => {
+  await runTask('Writing diagrams', async () => {
     ctx.writer.writeDiagram(
-      "dependency-graph",
-      generateMermaidDependencyDiagram(graph),
+      'dependency-graph',
+      generateMermaidDependencyDiagram(diffResult.updatedGraph),
     );
-    ctx.writer.writeDiagram("call-graph", generateMermaidCallDiagram(graph));
+    ctx.writer.writeDiagram('call-graph', generateMermaidCallDiagram(diffResult.updatedGraph));
   });
 
   logger.success(`Documentation written to ${ctx.config.output.dir}`);
@@ -86,7 +132,7 @@ export async function runExplainPipeline(ctx: PipelineContext): Promise<void> {
   const summaries = ctx.summaries ?? ctx.indexManager.loadSummaries();
 
   if (!graph) {
-    logger.error("No semantic index found. Run `code2doc generate` first.");
+    logger.error('No semantic index found. Run `code2doc generate` first.');
     process.exit(1);
   }
 
@@ -96,10 +142,10 @@ export async function runExplainPipeline(ctx: PipelineContext): Promise<void> {
     ctx.llm,
   );
 
-  console.log("\n=== System Explanation ===\n");
+  console.log('\n=== System Explanation ===\n');
   console.log(explain.purpose);
   if (explain.entryPoints.length) {
-    console.log("\nEntry points:", explain.entryPoints.join(", "));
+    console.log('\nEntry points:', explain.entryPoints.join(', '));
   }
   console.log();
 }

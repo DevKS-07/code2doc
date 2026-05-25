@@ -38,7 +38,7 @@ Code2Doc AI is an AI-enhanced semantic documentation generator for JavaScript an
 
 This plan covers the full development lifecycle from the current scaffolded state (Phase 0, complete) through the v1.0 release on npm. Work is organised into **10 phases** across **11 architectural layers**. Each phase is independently shippable as an internal alpha — at no point do we sit on broken infrastructure for more than a sprint.
 
-**Total estimated effort:** ~39 dev-days (9-10 calendar weeks) for one full-time engineer to v1.0. The calendar gap accounts for code review, integration debugging, and the typical 60-80% productive-coding ratio.
+**Total estimated effort:** ~40 dev-days (9-10 calendar weeks) for one full-time engineer to v1.0. The calendar gap accounts for code review, integration debugging, and the typical 60-80% productive-coding ratio.
 
 ### 1.1 Guiding principles
 
@@ -53,10 +53,10 @@ This plan covers the full development lifecycle from the current scaffolded stat
 | Milestone | Phases | Cumulative dev-days | Calendar week | Outcome |
 | --- | --- | --- | --- | --- |
 | **Alpha 1** | 1-3 | 11 | end of week 3 | Static parser + graph + persistent index. No docs yet. |
-| **Alpha 2** | 4-5 | 20 | end of week 5 | Documentation generated, mock LLM only. |
-| **Beta** | 6-7 | 28 | end of week 7 | Real LLM providers wired up; full Markdown output. |
-| **RC** | 8-9 | 36 | end of week 9 | Embeddings, performance gates met. |
-| **v1.0** | 10 | 39 | mid week 10 | Published on npm with docs site. |
+| **Alpha 2** | 4-5 | 21 | end of week 5 | Documentation generated, mock LLM only. Interactive D3 graph included. |
+| **Beta** | 6-7 | 29 | end of week 7 | Real LLM providers wired up; full Markdown output. |
+| **RC** | 8-9 | 37 | end of week 9 | Embeddings, performance gates met. |
+| **v1.0** | 10 | 40 | mid week 10 | Published on npm with docs site. |
 
 ---
 
@@ -304,7 +304,7 @@ node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter
 
 ## 6. Phase 2 — Graph Construction
 
-**Goal:** Build accurate dependency and call graphs across the parsed files. Path resolution must handle TypeScript path mappings, `index.ts` barrel files, and relative imports correctly.
+**Goal:** Build the persistent graph artifact that is the foundation of token-efficient CI runs. Rather than feeding a whole codebase to an LLM on every run, subsequent runs read this graph to know *what changed* and *what depends on it* — then send only those nodes to the LLM. Path resolution must handle TypeScript path mappings, `index.ts` barrel files, and relative imports correctly.
 
 **Layers touched:** `graph/`, `parser/` (minor)
 **Effort:** 4 dev-days
@@ -335,8 +335,9 @@ node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter
 #### F2.3 — Graph builder orchestration (0.5 days, Mid)
 
 - Combine F2.1 and F2.2 into a single `FullGraph`
+- Serialize `FullGraph` to `.semantic/graph.json` — this is the repo artifact that Phase 3 will diff against on the next CI run. Without this file, every run is a full rebuild.
 - Add timing instrumentation for Phase 9 NFR validation
-- Stable node IDs (relative paths normalised to forward slashes on all OSes)
+- Stable node IDs (relative paths normalised to forward slashes on all OSes) — required for reliable diffs across machines
 
 **Files:** `src/graph/graphBuilder.ts`
 
@@ -354,6 +355,7 @@ node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter
 - Dependency graph for this codebase: ~80 nodes, ≥ 100 edges, zero unresolved internal imports
 - Call graph contains an edge `runGeneratePipeline → buildFullGraph`
 - Graph build completes in under 2 seconds for the sample project
+- `FullGraph` serializes to `.semantic/graph.json` and round-trips (deserialize → re-serialize produces identical output) — required for stable CI diffs
 - Test coverage ≥ 75% on `src/graph/`
 
 ### 6.3 Risks & mitigations
@@ -430,7 +432,7 @@ node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter
 **Goal:** Generate useful documentation **without any LLM**. The mock provider should produce output that, while not narratively rich, is structurally complete and accurate. This is the "always works" baseline.
 
 **Layers touched:** `generator/`, `analyzer/`, `output/`
-**Effort:** 4 dev-days
+**Effort:** 5 dev-days
 **Dependencies:** Phase 3
 **Skills required:** Markdown / Mermaid syntax; comfort with template-driven code generation. **Junior-friendly phase overall** — most features can be picked up by a Junior with strong writing instinct.
 
@@ -474,6 +476,16 @@ node -e "const P=require('tree-sitter'); const {typescript}=require('tree-sitter
 **Files:** `src/generator/diagramGenerator.ts`
 **Reference reading:** [Mermaid flowchart syntax](https://mermaid.js.org/syntax/flowchart.html)
 
+#### F4.6 — Interactive dependency graph (D3.js) (1 day, Mid)
+
+- Generate a self-contained `docs/diagrams/dependency-graph.html` using D3.js (loaded from CDN — no build step, no new npm dependencies)
+- Force-directed layout: nodes repel each other, import edges act as springs — produces an Obsidian-style interactive map of the codebase
+- Features: draggable nodes, zoom/pan, hover tooltips showing file name and export count, nodes colour-coded by top-level directory
+- Trim isolated nodes and external package nodes from the view by default; `--full-graph` flag shows everything
+- Coexists with the existing Mermaid diagrams — Mermaid stays for GitHub/markdown rendering, D3 is for interactive exploration in a browser
+
+**Files:** new `src/output/templates/graphHtml.ts`, `src/generator/diagramGenerator.ts` (add `generateD3Html`)
+
 #### F4.5 — Output structure builder (0.5 days, Junior-friendly)
 
 - Final docs/ tree (see below)
@@ -499,6 +511,7 @@ docs/
   - `docs/README.md` with project overview, file tree, stats
   - `docs/modules/math.md`, `utils.md`, `index.md` with full function listings
   - `docs/diagrams/dependency-graph.md` rendering correctly in GitHub markdown viewer
+  - `docs/diagrams/dependency-graph.html` opening in a browser as an interactive D3.js force-directed graph with draggable nodes and zoom/pan
 - Generated `README.md` for this codebase is accurate and human-readable
 - Documentation coverage report: ≥ 95% of exported symbols documented
 

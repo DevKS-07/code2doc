@@ -36,12 +36,27 @@ export class IndexManager {
   }
 
   loadMetadata(): SemanticMetadata | null {
-    return readJsonFile<SemanticMetadata>(this.metaPath);
+    const meta = readJsonFile<SemanticMetadata>(this.metaPath);
+    if (!meta) return null;
+    if (meta.version !== INDEX_VERSION) {
+      logger.warn(
+        `Semantic index version mismatch (found v${meta.version}, expected v${INDEX_VERSION}). Run 'code2doc init' to rebuild.`,
+      );
+      return null;
+    }
+    return meta;
   }
 
   updateMetadata(updates: Partial<SemanticMetadata>): void {
-    const existing = this.loadMetadata() ?? ({} as SemanticMetadata);
-    writeJsonFile(this.metaPath, { ...existing, ...updates, updatedAt: new Date().toISOString() });
+    // Use raw read (no version check) so we don't double-warn and always
+    // write a valid version field even when migrating a stale index.
+    const existing = readJsonFile<SemanticMetadata>(this.metaPath) ?? ({} as SemanticMetadata);
+    writeJsonFile(this.metaPath, {
+      ...existing,
+      ...updates,
+      version: INDEX_VERSION,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   saveGraph(graph: FullGraph): void {
@@ -60,11 +75,21 @@ export class IndexManager {
     return loadSummaries(this.semanticDir);
   }
 
-  getChangedFiles(currentHashes: Record<string, string>): string[] {
+  getChangedFiles(currentHashes: Record<string, string>): {
+    added: string[];
+    modified: string[];
+    deleted: string[];
+  } {
     const meta = this.loadMetadata();
-    if (!meta) return Object.keys(currentHashes);
-    return Object.entries(currentHashes)
-      .filter(([fp, hash]) => meta.fileHashes[fp] !== hash)
-      .map(([fp]) => fp);
+    if (!meta) {
+      return { added: Object.keys(currentHashes), modified: [], deleted: [] };
+    }
+    const stored = meta.fileHashes;
+    const added = Object.keys(currentHashes).filter(fp => !(fp in stored));
+    const modified = Object.keys(currentHashes).filter(
+      fp => fp in stored && stored[fp] !== currentHashes[fp],
+    );
+    const deleted = Object.keys(stored).filter(fp => !(fp in currentHashes));
+    return { added, modified, deleted };
   }
 }

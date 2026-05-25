@@ -7,6 +7,8 @@ export function multiply(a: number, b: number): number {
 }
 
 export function divide(a: number, b: number): number {
-  if (b === 0) throw new Error('Division by zero');
+  if (b === 0) throw new Error("Division by zero");
   return a / b;
 }
+
+// this is a comment to test the code formatting in the editor

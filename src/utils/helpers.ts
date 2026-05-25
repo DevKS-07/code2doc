@@ -9,7 +9,9 @@ export function ensureDir(dirPath: string): void {
 
 export function writeJsonFile(filePath: string, data: unknown): void {
   ensureDir(path.dirname(filePath));
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  const tmp = filePath + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmp, filePath);
 }
 
 export function readJsonFile<T>(filePath: string): T | null {
