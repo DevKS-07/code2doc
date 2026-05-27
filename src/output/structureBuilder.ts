@@ -8,9 +8,10 @@ export function buildOutputStructure(outputDir: string): void {
   ensureDir(path.join(outputDir, 'diagrams'));
 }
 
-export function moduleDocPath(outputDir: string, filePath: string, ext = '.md'): string {
-  const base = filePath.replace(/[/\\:]/g, '_').replace(/\.(ts|tsx|js|jsx)$/, '');
-  return path.join(outputDir, 'modules', `${base}${ext}`);
+export function moduleDocPath(outputDir: string, filePath: string, rootDir: string, ext = '.md'): string {
+  const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
+  const withoutExt = rel.replace(/\.(ts|tsx|js|jsx)$/, '');
+  return path.join(outputDir, 'modules', `${withoutExt}${ext}`);
 }
 
 export function diagramPath(outputDir: string, name: string): string {

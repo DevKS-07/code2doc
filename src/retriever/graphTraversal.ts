@@ -36,3 +36,44 @@ export function bfsNeighbors(graph: FullGraph, startId: string, depth = 2): stri
   visited.delete(startId);
   return [...visited];
 }
+
+// Kahn's algorithm on the reversed graph: returns file IDs sorted from
+// most-depended-upon (pure leaf dependencies) to entry points. If A imports B,
+// B appears before A. Cycles are appended at the end without throwing.
+export function topologicalSort(graph: FullGraph): string[] {
+  const nodeIds = graph.dependency.nodes.map(n => n.id);
+
+  // In the reversed graph (dep → importer), in-degree of a node =
+  // number of files it imports (its own dependency count).
+  const inDegree = new Map<string, number>(nodeIds.map(id => [id, 0]));
+  const reverseAdj = new Map<string, string[]>(nodeIds.map(id => [id, []]));
+
+  for (const edge of graph.dependency.edges) {
+    if (edge.type !== 'imports') continue;
+    // edge.from imports edge.to → reversed: edge.to → edge.from
+    inDegree.set(edge.from, (inDegree.get(edge.from) ?? 0) + 1);
+    reverseAdj.get(edge.to)?.push(edge.from);
+  }
+
+  // Nodes with no dependencies (in-degree 0 in reversed graph) come first.
+  const queue = nodeIds.filter(id => (inDegree.get(id) ?? 0) === 0);
+  const result: string[] = [];
+
+  while (queue.length > 0) {
+    const node = queue.shift()!;
+    result.push(node);
+    for (const importer of reverseAdj.get(node) ?? []) {
+      const newDeg = (inDegree.get(importer) ?? 1) - 1;
+      inDegree.set(importer, newDeg);
+      if (newDeg === 0) queue.push(importer);
+    }
+  }
+
+  // Append any nodes still stuck in cycles (graceful degradation).
+  const resultSet = new Set(result);
+  for (const id of nodeIds) {
+    if (!resultSet.has(id)) result.push(id);
+  }
+
+  return result;
+}

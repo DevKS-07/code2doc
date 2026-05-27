@@ -5,12 +5,14 @@ import { formatModuleDoc, formatRepoDoc } from './formatters/markdown';
 import { formatModuleDocHtml, formatRepoDocHtml } from './formatters/html';
 import { formatModuleDocJson, formatRepoDocJson } from './formatters/json';
 import { buildOutputStructure, moduleDocPath, diagramPath } from './structureBuilder';
+import { ensureDir } from '../utils/helpers';
 import { logger } from '../utils/logger';
 
 export class OutputWriter {
   constructor(
     private readonly outputDir: string,
-    private readonly format: OutputFormat = 'markdown'
+    private readonly format: OutputFormat = 'markdown',
+    private readonly rootDir: string = process.cwd(),
   ) {}
 
   init(): void {
@@ -19,7 +21,8 @@ export class OutputWriter {
 
   writeModuleDoc(doc: ModuleDoc): void {
     const ext = this.format === 'html' ? '.html' : this.format === 'json' ? '.json' : '.md';
-    const filePath = moduleDocPath(this.outputDir, doc.filePath, ext);
+    const filePath = moduleDocPath(this.outputDir, doc.filePath, this.rootDir, ext);
+    ensureDir(path.dirname(filePath));
 
     const content =
       this.format === 'html' ? formatModuleDocHtml(doc) :

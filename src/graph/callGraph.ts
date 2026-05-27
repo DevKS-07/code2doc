@@ -7,12 +7,20 @@ export function buildCallGraph(parsedFiles: ParsedFile[]): CallGraph {
   for (const file of parsedFiles) {
     for (const fn of file.functions) {
       if (!fn.name) continue;
-      // Heuristic: scan raw source of the function body for known function names
-      const body = fn.body ?? '';
+      const body = stripStringsAndComments(fn.body ?? '');
       const callees = [...allNames].filter(name => name !== fn.name && body.includes(`${name}(`));
       graph[fn.name] = callees;
     }
   }
 
   return graph;
+}
+
+function stripStringsAndComments(src: string): string {
+  return src
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+    .replace(/'(?:[^'\\]|\\.)*'/g, "''")
+    .replace(/`(?:[^`\\]|\\.)*`/g, '``');
 }

@@ -25,7 +25,7 @@ export async function graphCommand(options: { dir?: string; type?: string }): Pr
 
   console.log(diagram);
 
-  const writer = new OutputWriter(config.output.dir, 'markdown');
+  const writer = new OutputWriter(config.output.dir, 'markdown', rootDir);
   writer.init();
   writer.writeDiagram(`${type}-graph`, diagram);
 }

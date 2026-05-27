@@ -18,6 +18,7 @@
 7. [Phase 3 — Semantic Index Persistence](#7-phase-3--semantic-index-persistence)
 8. [Phase 4 — Static Documentation Generation](#8-phase-4--static-documentation-generation)
 9. [Phase 5 — LLM Integration](#9-phase-5--llm-integration)
+9.5. [Phase 5.5 — Documentation Coherence System](#95-phase-55--documentation-coherence-system)
 10. [Phase 6 — Retrieval & Context Building (RAG)](#10-phase-6--retrieval--context-building-rag)
 11. [Phase 7 — Output, UX, and Polish](#11-phase-7--output-ux-and-polish)
 12. [Phase 8 — Embeddings & Vector Search](#12-phase-8--embeddings--vector-search-optional-but-recommended)
@@ -38,7 +39,7 @@ Code2Doc AI is an AI-enhanced semantic documentation generator for JavaScript an
 
 This plan covers the full development lifecycle from the current scaffolded state (Phase 0, complete) through the v1.0 release on npm. Work is organised into **10 phases** across **11 architectural layers**. Each phase is independently shippable as an internal alpha — at no point do we sit on broken infrastructure for more than a sprint.
 
-**Total estimated effort:** ~40 dev-days (9-10 calendar weeks) for one full-time engineer to v1.0. The calendar gap accounts for code review, integration debugging, and the typical 60-80% productive-coding ratio.
+**Total estimated effort:** ~50 dev-days (11-12 calendar weeks) for one full-time engineer to v1.0. The calendar gap accounts for code review, integration debugging, and the typical 60-80% productive-coding ratio.
 
 ### 1.1 Guiding principles
 
@@ -54,9 +55,9 @@ This plan covers the full development lifecycle from the current scaffolded stat
 | --- | --- | --- | --- | --- |
 | **Alpha 1** | 1-3 | 11 | end of week 3 | Static parser + graph + persistent index. No docs yet. |
 | **Alpha 2** | 4-5 | 21 | end of week 5 | Documentation generated, mock LLM only. Interactive D3 graph included. |
-| **Beta** | 6-7 | 29 | end of week 7 | Real LLM providers wired up; full Markdown output. |
-| **RC** | 8-9 | 37 | end of week 9 | Embeddings, performance gates met. |
-| **v1.0** | 10 | 40 | mid week 10 | Published on npm with docs site. |
+| **Beta** | 5.5, 6-7 | 39 | end of week 9 | Coherence system + RAG + full Markdown output. |
+| **RC** | 8-9 | 47 | end of week 11 | Embeddings, performance gates met. |
+| **v1.0** | 10 | 50 | mid week 12 | Published on npm with docs site. |
 
 ---
 
@@ -175,6 +176,7 @@ For each phase: who can lead it, who can contribute under guidance.
 | 3 — Semantic Index | Mid, file-system & atomicity | Hashing (F3.2), inspect CLI (F3.4) |
 | 4 — Static Doc Gen | Junior+ with strong writing instinct | Markdown formatters, README template (F4.3) |
 | 5 — LLM Integration | Senior — provider quirks, retry, cost | Mock provider improvements, pricing tables (F5.4) |
+| 5.5 — Coherence System | Senior — hierarchical summary tree, reconciliation; Mid for static foundation & trajectory | Glossary fixtures, validation rules (F5.5.5), sample drift scenarios |
 | 6 — Retrieval (RAG) | Senior — info retrieval background | Edge-case fixtures, evaluation harness |
 | 7 — Output & UX | Mid — frontend / CLI design | HTML templates (F7.1), progress bar (F7.3) |
 | 8 — Embeddings | Senior — vector math, performance | Cosine similarity (F8.2 inner loop), batching helpers |
@@ -593,13 +595,184 @@ docs/
 
 ---
 
+## 9.5. Phase 5.5 — Documentation Coherence System
+
+**Goal:** Ensure incrementally-generated docs remain *globally coherent* across the whole codebase. Local docs (per-file) can be accurate while the corpus drifts in terminology, architectural narrative, naming conventions, and cross-references. This phase builds a 7-layer coherence system that injects compressed, hierarchically-organised system context into every LLM call — and validates the output for consistency before writing.
+
+**Layers touched:** `analyzer/`, `semantic/`, `generator/`, `llm/prompts/`, `cli/`
+**Effort:** 10 dev-days
+**Dependencies:** Phase 5
+**Skills required:** Senior-led for F5.5.2, F5.5.3 (hierarchical summary tree), F5.5.6 (reconciliation). Mid for F5.5.1, F5.5.4, F5.5.5. Junior contributions: glossary fixtures, validation rule expansion, sample drift scenarios.
+
+### 9.5.1 Concept
+
+The local-vs-global problem: an LLM documenting a single file after an incremental update sees only a subgraph. It cannot detect that:
+
+- Terminology drifts (`User` vs `Account` vs `Customer` for the same concept)
+- Architectural narrative diverges (README says X, modules imply Y)
+- Patterns are described inconsistently (some modules use "repository", others "DAO")
+- Cross-references become stale (linked symbols renamed or removed)
+- Module responsibilities silently shift over time
+
+This phase solves it with seven cooperating layers, each addressing a specific kind of coherence:
+
+| Layer | Addresses | Mechanism |
+| --- | --- | --- |
+| 1. Static Coherence | Reference accuracy, naming conventions | Symbol table, convention extractor, pattern detector — pure AST analysis, no LLM |
+| 2. Semantic Glossary | Terminology consistency | LLM-proposed glossary; filtered injection into prompts |
+| 3. Architectural Narrative | High-level "story" coherence | Auto-maintained root summary, rebuilt on structural changes |
+| 4. Trajectory | Temporal coherence, in-flight refactors | Active migrations + rolling change-direction log |
+| 5. Hierarchical Summaries | Progressive compression at every grain | Tree of `_index.md` files mirroring the source directory structure |
+| 6. Coherence Validation | Catches drift before it ships | `code2doc verify` runs four automated consistency checks |
+| 7. Periodic Reconciliation | Caps drift window | `code2doc reconcile` rebuilds top summaries and resets divergent ones |
+
+### 9.5.2 Features
+
+#### F5.5.1 — Static Coherence Foundation (1.5 days, Mid)
+
+Layer 1. Pure-AST derivations that can never drift — recomputed from current source on every run.
+
+- **Symbol table** (`src/analyzer/symbolTable.ts`): every public export → `{ filePath, kind, signature }`. Built from `ParsedFile[]`.
+- **Convention extractor** (`src/analyzer/conventionExtractor.ts`): detects file-naming patterns (`*Service.ts`, `use*.ts`), identifier conventions (camelCase / PascalCase / snake_case), structural conventions (one class per file, default-export pattern).
+- **Pattern detector** (`src/analyzer/patternDetector.ts`): scans graph + AST for known patterns — factory functions, singleton modules, repository pattern, controller/service/repository chains.
+- **Layer detector** (`src/analyzer/layerDetector.ts`): infers architectural layers from directory structure and dependency direction.
+
+**Persisted to:** `.semantic/static-facts.json`
+
+**Acceptance:** symbol table covers 100% of exports; convention extractor identifies dominant naming style; pattern detector recognises the four MVP patterns above.
+
+#### F5.5.2 — Semantic Glossary (1.5 days, Senior)
+
+Layer 2. Machine-maintained vocabulary that defines what each significant concept means.
+
+- **Storage**: `.semantic/glossary.json`. Each entry: `{ term, definition, definedIn, introducedAt, aliases?, status }`.
+- **Update**: when generating a module/function doc, a separate prompt asks the LLM to propose glossary entries for any new public types/concepts. New entries are validated against the symbol table before persisting.
+- **Alias tracking**: when the trajectory layer detects a rename, both old and new term are kept with status `deprecating` / `current`.
+- **Injection**: filter glossary to entries the target file imports/references plus its direct neighbours. Typical injection: 5-10 entries, ~200 tokens.
+
+**Files:** `src/semantic/glossaryManager.ts`, `src/llm/prompts/glossaryPrompt.ts`
+
+**Acceptance:** glossary auto-populates with all public types from `examples/sample-project/` on first run; a rename detected by the trajectory layer correctly updates the glossary with alias entries.
+
+#### F5.5.3 — Hierarchical Summary Tree (3 days, Senior)
+
+Layers 3 + 5 combined. The architectural narrative is the root of a tree of summaries mirroring the directory structure.
+
+**Storage layout:**
+
+```text
+.semantic/summaries/
+├── _root.md                          # ~500 tokens: whole-system narrative
+├── src/_index.md                     # ~250 tokens: src/ layer
+├── src/parser/_index.md              # ~200 tokens: parser subsystem
+├── src/parser/extractors/_index.md   # ~150 tokens: extractor module
+└── (per-file summaries persist in .semantic/summaries.json from Phase 3)
+```
+
+**Build (first run):** bottom-up traversal of the directory tree. Each `_index.md` is generated by the LLM given: the per-file summaries of files in that directory plus the `_index.md` of every immediate subdirectory. Root summary takes top-level `_index.md` files as input.
+
+**Update (incremental):** file doc changes propagate a dirty bit up the directory chain. A directory `_index.md` regenerates only when `≥ 20%` of its descendant summaries changed (significance threshold; configurable). Root regenerates only when `≥ 2` top-level subsystem summaries changed.
+
+**Injection:** when documenting `src/parser/extractors/functions.ts`, inject every ancestor `_index.md` in order: root → src → parser → extractors → target file. Prompt-cache the ancestor chain (stable across all files in the same directory).
+
+**Files:** `src/semantic/hierarchicalSummary.ts`, `src/llm/prompts/summaryPrompt.ts`, `src/retriever/contextBuilder.ts` (modify)
+
+**Acceptance:**
+
+- Tree built end-to-end on `examples/sample-project/`: `_root.md` + `src/_index.md` + per-file summaries
+- Changing one leaf file in this codebase regenerates only the immediate `_index.md`, not the root
+- Prompt-caching achieves ≥ 80% cache-hit rate within a single run (verifiable via Anthropic's `cache_read_input_tokens`)
+
+#### F5.5.4 — Change Trajectory (1.5 days, Mid)
+
+Layer 4. Two distinct artifacts: active migrations and recent direction.
+
+- **Active migrations** (`.semantic/trajectory/active.json`): explicit list of ongoing renames/refactors with progress tracking. Detected automatically when a glossary term enters `deprecating` status. Fields: `from`, `to`, `started`, `progress` (computed from glossary usage), `owner` (optional). When progress reaches 100%, entry moves to history.
+- **Recent direction** (`.semantic/trajectory/log.json`): rolling window of last N significant changes (N = 10 by default). Each run: LLM given the diff + changed file summaries → proposes a one-line direction entry. Entries timestamped; older entries decay in injection weight.
+- **CLI**: `code2doc trajectory edit` opens trajectory entries for manual correction — engineers can fix misinferred intent before it compounds.
+
+**Files:** `src/semantic/trajectoryManager.ts`, `src/cli/commands/trajectory.ts`
+
+**Acceptance:**
+
+- Deliberate rename across 3 sample files → active migration entry created with correct `from`/`to` and accurate progress
+- After 5 sequential changes, log contains 5 entries; after 12 changes, oldest is pruned
+
+#### F5.5.5 — Coherence Validation (1.5 days, Mid)
+
+Layer 6. The feedback loop that catches errors before they compound. New CLI subcommand: `code2doc verify`.
+
+| Check | What it does | False-positive mitigation |
+| --- | --- | --- |
+| **Terminology** | Scans new docs for terms not in glossary; flags inconsistent term usage | Synonyms allowed via glossary aliases |
+| **Reference** | Every `[link]`, `function::call`, `Class.method` reference must resolve in the symbol table | Skips external references (npm packages) |
+| **Pattern** | If a doc claims "follows repository pattern", verify the code actually has the expected method shape | Pattern definitions versioned in code |
+| **Drift** | Compares new doc against previous version; if responsibility description changes substantially without proportional code change, flag for review | Threshold configurable; suppressible via `// code2doc: confirmed-rewrite` marker |
+
+Output: warnings to stdout, structured report at `.semantic/coherence-report.json`. Non-zero exit code on unsuppressed errors → wires into CI gate.
+
+**Files:** `src/analyzer/coherenceValidator.ts`, `src/cli/commands/verify.ts`
+
+**Acceptance:**
+
+- Injected terminology inconsistency in a sample doc → terminology check catches it
+- Broken reference in a doc → reference check catches it
+- Zero false positives on clean generated docs for `examples/sample-project/`
+
+#### F5.5.6 — Periodic Reconciliation (1 day, Mid+)
+
+Layer 7. Caps the drift window by rebuilding top summaries periodically. New CLI subcommand: `code2doc reconcile` (also runnable via `--reconcile` flag on `generate`).
+
+**Logic:**
+
+1. Pick the root summary and all top-level subsystem `_index.md` files.
+2. Rebuild each from scratch — LLM given a curated representative sample of files in each subsystem (not the whole subsystem; too expensive — but enough to ground-truth).
+3. Compare against the incrementally-maintained versions using simple text similarity (cosine over token bag, or Levenshtein-normalised distance).
+4. If similarity < 0.7 (configurable): replace incremental with rebuilt; log the divergence to `.semantic/reconciliation-log.json` for analysis.
+5. Cascade: leaf summaries aren't reconciled directly — they reset themselves via their own incremental updates on the next `generate`.
+
+Recommended cadence: on every merge to `main`, or weekly via a scheduled CI job. **Not** on every PR (too expensive).
+
+**Files:** `src/semantic/reconciler.ts`, `src/cli/commands/reconcile.ts`
+
+**Acceptance:**
+
+- Deliberately drift a sample summary (replace with manually wrong content) → `reconcile` detects divergence and resets it
+- Reconcile run on a no-drift codebase → zero replacements, exit code 0
+
+### 9.5.3 Acceptance criteria — full phase
+
+- All four coherence artifacts present in `.semantic/`: `static-facts.json`, `glossary.json`, `summaries/_root.md`, `trajectory/*.json`
+- `code2doc verify` returns clean on freshly generated docs for `examples/sample-project/`
+- `code2doc reconcile` is idempotent on a no-drift codebase
+- Adding ~1500 tokens of coherence context to every prompt adds < 15% to total token cost with prompt caching enabled (verifiable via Anthropic cache stats)
+- Hand-graded coherence improvement: 10 sample files documented before/after — at least 7 of 10 show measurable improvement (consistent terminology, working cross-references, accurate pattern claims)
+
+### 9.5.4 Risks & mitigations
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| Hierarchical summary updates cascade expensively on tiny changes | Medium | Significance threshold (20%) prevents trivial propagation; configurable per directory |
+| Trajectory LLM misinterprets developer intent | High | `code2doc trajectory edit` allows manual correction; decay weight on older entries; bounded log size |
+| Validation false positives annoy users | Medium | Suppression markers; calibrate thresholds via dogfooding on this codebase |
+| Reconciliation rebuilds drift from incremental due to LLM non-determinism | Medium | Temperature 0 for reconciliation; only replace when similarity < 0.7 (high bar) |
+| Glossary grows unboundedly | Low | Periodic prune of entries whose terms aren't found in any current doc |
+| Coherence context bloats the prompt | Medium | Hard cap per layer (~500 root, ~250 subsystem, ~200 module); cache-aware design — expensive once, cheap thereafter |
+
+### 9.5.5 Architectural impact on later phases
+
+- **Phase 6 (RAG)**: `contextBuilder` now consumes the hierarchical summary tree as a primary context source. F6.4 (cross-link summaries) becomes the bridge between Phase 3's flat per-file summary cache and Phase 5.5's hierarchical tree.
+- **Phase 9 (Performance)**: reconciliation runs become part of the benchmarked CI surface (F9.5).
+
+---
+
 ## 10. Phase 6 — Retrieval & Context Building (RAG)
 
 **Goal:** Make the retriever smart enough that the LLM rarely sees irrelevant context. Drives both quality and token economy.
 
 **Layers touched:** `retriever/`, `semantic/`
 **Effort:** 4 dev-days
-**Dependencies:** Phase 5
+**Dependencies:** Phase 5.5
 **Skills required:** Senior-led. Information retrieval intuition; comfort with ranking and evaluation. Junior contributions: building the evaluation harness with hand-labelled relevance pairs.
 
 ### 10.1 Features

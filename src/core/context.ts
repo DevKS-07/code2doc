@@ -29,6 +29,6 @@ export function createContext(
     summaries: null,
     indexManager: new IndexManager(config.semantic.dir),
     llm,
-    writer: new OutputWriter(config.output.dir, config.output.format),
+    writer: new OutputWriter(config.output.dir, config.output.format, rootDir),
   };
 }
