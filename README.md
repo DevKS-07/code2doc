@@ -127,7 +127,7 @@ npm run build              # compile to dist/
 | --- | --- | --- |
 | 0 | Foundation — scaffold, config, CLI, mock LLM | ✅ Complete |
 | 1 | Real AST parsing — functions, classes, imports, exports | ✅ Complete |
-| 2 | Graph construction — dependency + call graph | 🔄 Planned |
+| 2 | Graph construction — dependency + call graph, tsconfig path aliases, cycle detection | ✅ Complete |
 | 3 | Semantic index persistence — incremental updates, diff engine | ✅ Complete |
 | 4 | Static documentation generation + D3.js interactive graph | 🔄 Planned |
 | 5 | LLM integration — OpenAI, Anthropic, Ollama | 🔄 Planned |
