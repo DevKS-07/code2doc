@@ -64,6 +64,23 @@ export class OutputWriter {
     logger.debug(`Architecture written to ${path.relative(process.cwd(), filePath)}`);
   }
 
+  // Remove the generated module + function pages for a deleted source file
+  // (relPath is rootDir-relative, e.g. "src/old.ts"), keeping docs/ in sync.
+  removeDocsForSource(relPath: string): void {
+    const ext = this.format === 'html' ? '.html' : this.format === 'json' ? '.json' : '.md';
+    const absSource = path.join(this.rootDir, relPath);
+    const targets = [
+      moduleDocPath(this.outputDir, absSource, this.rootDir, ext),
+      functionDocPath(this.outputDir, absSource, this.rootDir, ext),
+    ];
+    for (const p of targets) {
+      if (fs.existsSync(p)) {
+        fs.unlinkSync(p);
+        logger.debug(`Removed ${path.relative(process.cwd(), p)}`);
+      }
+    }
+  }
+
   writeInteractiveGraph(name: string, html: string): void {
     const filePath = path.join(this.outputDir, 'diagrams', `${name}.html`);
     fs.writeFileSync(filePath, html, 'utf-8');

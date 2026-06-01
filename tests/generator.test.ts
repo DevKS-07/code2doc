@@ -54,11 +54,19 @@ describe('Function Doc Generator', () => {
     expect(doc.description).toContain('[mock]');
   });
 
-  it('skips non-exported functions by default', async () => {
+  it('skips non-exported functions when a public API exists', async () => {
+    const provider = new MockProvider();
+    const privateFn: FunctionNode = { ...mockFn, name: 'privateHelper', isExported: false };
+    const docs = await generateFunctionDocs([mockFn, privateFn], '', mockCtx, provider);
+    expect(docs).toHaveLength(1);
+    expect(docs[0].name).toBe('calculateTotal');
+  });
+
+  it('documents internal functions when none are exported', async () => {
     const provider = new MockProvider();
     const privateFn: FunctionNode = { ...mockFn, name: 'privateHelper', isExported: false };
     const docs = await generateFunctionDocs([privateFn], '', mockCtx, provider);
-    expect(docs).toHaveLength(0);
+    expect(docs).toHaveLength(1);
   });
 });
 

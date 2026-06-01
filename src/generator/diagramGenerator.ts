@@ -101,6 +101,18 @@ export function generateD3Html(
   return generateD3HtmlTemplate(graph, options);
 }
 
+// Sanitize an arbitrary id (usually a file path) into a valid Mermaid node id.
+// Appending a short deterministic hash keeps it injective, so ids that differ
+// only by punctuation (e.g. `src/a.ts` vs `src-a.ts`) don't collapse into one
+// node. The id isn't displayed — the node label carries the readable path.
 function mermaidId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9]/g, '_');
+  return `${raw.replace(/[^a-zA-Z0-9]/g, '_')}_${djb2(raw).toString(36)}`;
+}
+
+function djb2(str: string): number {
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash + str.charCodeAt(i)) >>> 0; // hash * 33 + c, unsigned
+  }
+  return hash;
 }

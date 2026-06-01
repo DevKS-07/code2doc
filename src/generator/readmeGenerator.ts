@@ -1,6 +1,7 @@
 import * as path from 'path';
 import { ModuleDoc, RepoDoc, ParsedFile, FullGraph } from '../types';
 import { LLMProvider } from '../llm/types';
+import { safeComplete } from '../llm/safeComplete';
 import { buildRepoPrompt } from '../llm/prompts/repoPrompt';
 
 export async function generateRepoDoc(
@@ -15,13 +16,18 @@ export async function generateRepoDoc(
   for (const mod of moduleDocs) summaries[mod.name] = mod.responsibility;
 
   const prompt = buildRepoPrompt(moduleDocs.map(m => m.name), summaries);
-  const response = await llm.complete({ prompt });
+  const response = await safeComplete(llm, { prompt });
 
   const fileTree = buildFileTree(parsedFiles, rootDir);
   const stats = computeStats(parsedFiles);
   const entryPoints = findEntryPoints(graph);
   const leaves = findLeafModules(graph);
   const architecture = buildArchitectureNarrative(parsedFiles, rootDir, graph);
+
+  // A fully cyclic import graph has neither acyclic entry points nor leaves;
+  // say so explicitly rather than rendering a bare "None detected" for both.
+  const cyclic =
+    entryPoints.length === 0 && leaves.length === 0 && graph.dependency.nodes.length > 0;
 
   return {
     name: repoName,
@@ -46,54 +52,64 @@ export async function generateRepoDoc(
       '',
       entryPoints.length
         ? entryPoints.map(e => `- \`${e}\``).join('\n')
-        : '- None detected',
+        : cyclic
+          ? '- None — all modules participate in import cycles.'
+          : '- None detected',
       '',
       '## Leaf Modules',
       '',
       leaves.length
         ? leaves.map(l => `- \`${l}\``).join('\n')
-        : '- None detected',
+        : cyclic
+          ? '- None — all modules participate in import cycles.'
+          : '- None detected',
     ].join('\n'),
     keyModules: moduleDocs.slice(0, 10),
     generatedAt: new Date().toISOString(),
   };
 }
 
+interface TreeNode {
+  dirs: Map<string, TreeNode>;
+  files: string[];
+}
+
+// Build a full-depth ASCII directory tree that mirrors the real source layout
+// (the same structure moduleDocPath preserves). Directories are listed before
+// files at each level, both sorted alphabetically.
 function buildFileTree(parsedFiles: ParsedFile[], rootDir: string): string {
-  const roots = new Map<string, string[]>();
+  const root: TreeNode = { dirs: new Map(), files: [] };
 
   for (const f of parsedFiles) {
     const rel = path.relative(rootDir, f.filePath).replace(/\\/g, '/');
     const parts = rel.split('/');
-    if (parts.length === 1) {
-      roots.set('', [...(roots.get('') ?? []), rel]);
-    } else {
-      const top = parts[0];
-      roots.set(top, [...(roots.get(top) ?? []), rel]);
+    let node = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const dir = parts[i];
+      if (!node.dirs.has(dir)) node.dirs.set(dir, { dirs: new Map(), files: [] });
+      node = node.dirs.get(dir)!;
     }
+    node.files.push(parts[parts.length - 1]);
   }
 
   const lines: string[] = [];
-  const sortedTops = [...roots.keys()].sort();
-
-  for (let ti = 0; ti < sortedTops.length; ti++) {
-    const top = sortedTops[ti];
-    const isLastTop = ti === sortedTops.length - 1;
-    const files = roots.get(top)!.sort();
-
-    if (top !== '') {
-      lines.push(`${isLastTop ? '└──' : '├──'} ${top}/`);
-    }
-
-    for (let fi = 0; fi < files.length; fi++) {
-      const isLastFile = fi === files.length - 1;
-      const name = path.basename(files[fi]);
-      const prefix = top === '' ? '' : isLastTop ? '    ' : '│   ';
-      lines.push(`${prefix}${isLastFile ? '└──' : '├──'} ${name}`);
-    }
-  }
-
+  renderTree(root, '', lines);
   return lines.join('\n');
+}
+
+function renderTree(node: TreeNode, prefix: string, lines: string[]): void {
+  const entries: Array<{ name: string; child?: TreeNode }> = [
+    ...[...node.dirs.keys()].sort().map(name => ({ name: `${name}/`, child: node.dirs.get(name)! })),
+    ...[...node.files].sort().map(name => ({ name })),
+  ];
+
+  entries.forEach((entry, i) => {
+    const isLast = i === entries.length - 1;
+    lines.push(`${prefix}${isLast ? '└── ' : '├── '}${entry.name}`);
+    if (entry.child) {
+      renderTree(entry.child, `${prefix}${isLast ? '    ' : '│   '}`, lines);
+    }
+  });
 }
 
 function computeStats(parsedFiles: ParsedFile[]) {

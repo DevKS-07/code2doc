@@ -100,10 +100,16 @@ svg.call(d3.zoom().scaleExtent([0.1, 5]).on('zoom', e => {
   layer.attr('transform', e.transform);
 }));
 
+const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
 const sim = d3.forceSimulation(DATA.nodes)
   .force('link', d3.forceLink(DATA.links).id(d => d.id).distance(90))
   .force('charge', d3.forceManyBody().strength(-220))
-  .force('center', d3.forceCenter(window.innerWidth / 2, window.innerHeight / 2))
+  // forceX/forceY apply a gentle per-node spring toward the centre. Unlike
+  // forceCenter (which only re-centres the centroid and lets disconnected
+  // clusters drift apart forever), this contains every component so clusters
+  // stay put and return to the middle after a node is dragged.
+  .force('x', d3.forceX(cx).strength(0.06))
+  .force('y', d3.forceY(cy).strength(0.06))
   .force('collision', d3.forceCollide(20));
 
 const link = layer.append('g')
@@ -119,8 +125,14 @@ const node = layer.append('g')
   .attr('class', 'node')
   .call(d3.drag()
     .on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
-    .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
-    .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+    .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+    // Keep the node pinned where you dropped it (fx/fy stay set) so it doesn't
+    // snap back. Cool the simulation immediately so other nodes settle quickly
+    // rather than flying for 10-30 s while alpha decays naturally.
+    // Double-click a node to unpin it and let the layout reclaim it.
+    .on('end',   (e, d) => { if (!e.active) { sim.alphaTarget(0); sim.alpha(0.1); } }))
+
+node.on('dblclick', (e, d) => { d.fx = null; d.fy = null; sim.alphaTarget(0.1).restart(); });
 
 node.append('circle')
   .attr('r', 12)
@@ -132,7 +144,11 @@ node.append('text')
 
 node.on('mouseover', (e, d) => {
   tooltip.style.display = 'block';
-  tooltip.innerHTML = '<strong>' + d.id + '</strong><br>dir: ' + d.dir;
+  tooltip.textContent = '';
+  const strong = document.createElement('strong');
+  strong.textContent = d.id;
+  tooltip.appendChild(strong);
+  tooltip.appendChild(document.createTextNode(' — dir: ' + d.dir));
 }).on('mousemove', e => {
   tooltip.style.left = (e.clientX + 12) + 'px';
   tooltip.style.top = (e.clientY - 28) + 'px';

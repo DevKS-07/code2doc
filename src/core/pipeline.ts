@@ -51,6 +51,8 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
   );
   ctx.parsedFiles = parsedFiles;
   logger.info(`Parsed ${parsedFiles.length} file(s)`);
+  const skipped = filesToParse.length - parsedFiles.length;
+  if (skipped > 0) logger.warn(`Skipped ${skipped} unparseable file(s)`);
 
   // ── Build / merge graph ───────────────────────────────────────────────────
   const existingGraph = ctx.indexManager.loadGraph();
@@ -121,6 +123,12 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
     if (!alreadyIncluded && !deletedSet.has(relPath)) {
       freshModuleDocs.push(doc);
     }
+  }
+
+  // Remove generated pages + cache entries for deleted source files
+  for (const rel of changed.deleted) {
+    ctx.writer.removeDocsForSource(rel);
+    delete cachedModuleDocs[rel];
   }
 
   // Persist updated module doc cache

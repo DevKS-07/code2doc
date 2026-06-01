@@ -7,17 +7,35 @@ export interface JsDocInfo {
 
 const EMPTY: JsDocInfo = { description: '', params: {}, returns: '', example: '' };
 
+// `startLine` is the parser's 0-indexed row of the declaration (tree-sitter's
+// `node.startPosition.row`). The line directly above it is `startLine - 1`.
 export function extractJsDoc(rawSource: string, startLine: number): JsDocInfo {
   const lines = rawSource.split('\n');
-  const idx = startLine - 2; // 0-indexed line just before the declaration
+  let idx = startLine - 1; // 0-indexed line just above the declaration
 
   if (idx < 0) return { ...EMPTY };
 
-  // Walk backward past blank lines to find end of a comment block
-  let end = idx;
-  while (end >= 0 && lines[end].trim() === '') end--;
+  // Walk backward to the end of an attached JSDoc block. Tolerate decorator
+  // lines between the comment and the declaration, and allow at most one blank
+  // line of separation — more than that means no block is attached (avoids
+  // misattributing a distant section-banner comment to this function).
+  let blanks = 0;
+  while (idx >= 0) {
+    const t = lines[idx].trim();
+    if (t === '') {
+      if (++blanks > 1) return { ...EMPTY };
+      idx--;
+      continue;
+    }
+    if (t.startsWith('@')) {
+      idx--; // decorator line, e.g. @Injectable()
+      continue;
+    }
+    break;
+  }
 
-  if (end < 0 || !lines[end].trim().endsWith('*/')) return { ...EMPTY };
+  if (idx < 0 || !lines[idx].trim().endsWith('*/')) return { ...EMPTY };
+  const end = idx;
 
   // Walk backward to find the opening /**
   let start = end;
@@ -29,6 +47,8 @@ export function extractJsDoc(rawSource: string, startLine: number): JsDocInfo {
   const commentLines = lines.slice(start, end + 1).map(l => {
     const trimmed = l.trim();
     if (trimmed === '/**' || trimmed === '*/') return '';
+    // Single-line block: /** Adds two numbers. */
+    if (trimmed.startsWith('/**') && trimmed.endsWith('*/')) return trimmed.slice(3, -2).trim();
     if (trimmed.startsWith('* ')) return trimmed.slice(2);
     if (trimmed === '*') return '';
     if (trimmed.startsWith('/**')) return trimmed.slice(3).trim();

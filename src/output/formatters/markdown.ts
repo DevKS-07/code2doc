@@ -2,7 +2,8 @@ import * as path from 'path';
 import { FunctionDoc, ModuleDoc, RepoDoc } from '../../types';
 
 export function formatFunctionDoc(doc: FunctionDoc): string {
-  const lines = [`## \`${doc.name}\`${doc.isAsync ? ' *(async)*' : ''}`, '', doc.description, ''];
+  const heading = doc.name === 'anonymous' ? 'default export' : `\`${doc.name}\``;
+  const lines = [`## ${heading}${doc.isAsync ? ' *(async)*' : ''}`, '', doc.description, ''];
 
   if (doc.params.length > 0) {
     lines.push('**Parameters:**');

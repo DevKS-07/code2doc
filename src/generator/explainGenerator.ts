@@ -1,6 +1,7 @@
 import { FullGraph, ExplainOutput } from '../types';
 import { SemanticSummaries } from '../semantic/schema';
 import { LLMProvider } from '../llm/types';
+import { safeComplete } from '../llm/safeComplete';
 
 export async function generateExplain(
   graph: FullGraph,
@@ -23,7 +24,7 @@ Respond with:
 2. How key modules interact
 3. The main data flow through the system`;
 
-  const response = await llm.complete({ prompt });
+  const response = await safeComplete(llm, { prompt });
 
   // Nodes with no incoming edges are likely entry points
   const incomingTargets = new Set(graph.dependency.edges.map(e => e.to));

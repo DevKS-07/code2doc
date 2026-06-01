@@ -1,5 +1,6 @@
-import { FunctionNode, FunctionDoc } from '../types';
+import { FunctionNode, FunctionDoc, ParamNode } from '../types';
 import { LLMProvider } from '../llm/types';
+import { safeComplete } from '../llm/safeComplete';
 import { RetrievedContext } from '../retriever/contextBuilder';
 import { buildFunctionPrompt } from '../llm/prompts/functionPrompt';
 import { extractJsDoc } from '../analyzer/jsdocParser';
@@ -13,15 +14,39 @@ const ABBREV: Record<string, string> = {
   val: 'value', buf: 'buffer', src: 'source', dst: 'destination',
 };
 
-function inferParamDescription(name: string): string {
-  // Split camelCase into words
-  const words = name
-    .replace(/([A-Z])/g, ' $1')
+function inferParamDescription(param: ParamNode): string {
+  if (param.destructured) {
+    const fields = parseDestructuredFields(param.name);
+    return fields.length
+      ? `An object with ${fields.map(f => `\`${f}\``).join(', ')}.`
+      : 'A destructured parameter.';
+  }
+  if (param.rest) return 'Additional arguments.';
+
+  // Strip leading underscores (ignored/placeholder params); skip single-char
+  // names like `a`, `x`, `e` — "The a." is noise, so leave them undescribed.
+  const base = param.name.replace(/^_+/, '');
+  if (base.length <= 1) return '';
+
+  const words = base
+    .replace(/([A-Z])/g, ' $1') // camelCase → spaced
+    .replace(/_/g, ' ') // snake_case → spaced
     .trim()
     .toLowerCase()
-    .split(/\s+/);
+    .split(/\s+/)
+    .filter(Boolean);
   const expanded = words.map(w => ABBREV[w] ?? w);
   return `The ${expanded.join(' ')}.`;
+}
+
+// Extract field identifiers from a destructured param's source text,
+// e.g. "{ a, b: x, c = 1 }" → ["a", "b", "c"].
+function parseDestructuredFields(name: string): string[] {
+  const inner = name.replace(/^[{[]/, '').replace(/[}\]]$/, '');
+  return inner
+    .split(',')
+    .map(s => s.trim().split(/[:=]/)[0].trim().replace(/^\.\.\./, ''))
+    .filter(s => /^[A-Za-z_$][\w$]*$/.test(s));
 }
 
 function inferReturnDescription(fnName: string, returnType?: string): string {
@@ -33,11 +58,14 @@ function inferReturnDescription(fnName: string, returnType?: string): string {
     .trim()
     .toLowerCase();
 
+  // Drive array detection off the return TYPE, not a trailing "s" in the name
+  // (which mislabels singular nouns like getStatus/getAddress as arrays).
+  const isArray = /\[\]\s*$|^(readonly\s+)?(Array|ReadonlyArray)\s*</.test(returnType);
+  if (isArray) {
+    return `An array of ${readable || 'items'}.`;
+  }
   if (/^(is|has|can|should|will)/.test(lower)) {
     return `True if the ${readable || fnName}, false otherwise.`;
-  }
-  if (/^(list|find|get.*s$|fetch.*s$)/.test(lower) || (returnType ?? '').includes('[]')) {
-    return `An array of ${readable || 'results'}.`;
   }
   if (/^(get|fetch|load|read|create|build|make|compute|calculate)/.test(lower)) {
     return `The ${readable || 'result'}.`;
@@ -52,7 +80,7 @@ export async function generateFunctionDoc(
   llm: LLMProvider,
 ): Promise<FunctionDoc> {
   const prompt = buildFunctionPrompt(fn, context);
-  const response = await llm.complete({ prompt });
+  const response = await safeComplete(llm, { prompt });
   const jsDoc = extractJsDoc(rawSource, fn.startLine);
 
   return {
@@ -62,7 +90,7 @@ export async function generateFunctionDoc(
     params: fn.params.map(p => ({
       name: p.name,
       type: p.type ?? 'unknown',
-      description: jsDoc.params[p.name] || inferParamDescription(p.name),
+      description: jsDoc.params[p.name] || inferParamDescription(p),
       optional: p.optional,
     })),
     returnType: fn.returnType ?? 'void',
@@ -80,7 +108,10 @@ export async function generateFunctionDocs(
   llm: LLMProvider,
   includePrivate = false,
 ): Promise<FunctionDoc[]> {
-  const targets = includePrivate ? functions : functions.filter(f => f.isExported);
+  let targets = includePrivate ? functions : functions.filter(f => f.isExported);
+  // Script-style files with no public API (e.g. CLI entry points): document the
+  // internal functions rather than emitting an empty Functions section.
+  if (targets.length === 0 && functions.length > 0) targets = functions;
   const docs: FunctionDoc[] = [];
   for (const fn of targets) {
     docs.push(await generateFunctionDoc(fn, rawSource, context, llm));
