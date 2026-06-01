@@ -16,6 +16,7 @@ export interface OutputConfig {
   dir: string;
   format: 'markdown' | 'html' | 'json';
   includePrivate: boolean;
+  fullGraph: boolean;
 }
 
 export interface SemanticConfig {

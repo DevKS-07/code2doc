@@ -16,6 +16,7 @@ export const defaultConfig: AppConfig = {
     dir: './docs',
     format: 'markdown',
     includePrivate: false,
+    fullGraph: false,
   },
   semantic: {
     dir: './.semantic',

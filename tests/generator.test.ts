@@ -41,7 +41,7 @@ const mockGraph: FullGraph = {
 describe('Function Doc Generator', () => {
   it('generates a doc with correct metadata', async () => {
     const provider = new MockProvider();
-    const doc = await generateFunctionDoc(mockFn, mockCtx, provider);
+    const doc = await generateFunctionDoc(mockFn, '', mockCtx, provider);
     expect(doc.name).toBe('calculateTotal');
     expect(doc.isAsync).toBe(false);
     expect(doc.params).toHaveLength(2);
@@ -50,14 +50,14 @@ describe('Function Doc Generator', () => {
 
   it('doc description comes from the LLM response', async () => {
     const provider = new MockProvider();
-    const doc = await generateFunctionDoc(mockFn, mockCtx, provider);
+    const doc = await generateFunctionDoc(mockFn, '', mockCtx, provider);
     expect(doc.description).toContain('[mock]');
   });
 
   it('skips non-exported functions by default', async () => {
     const provider = new MockProvider();
     const privateFn: FunctionNode = { ...mockFn, name: 'privateHelper', isExported: false };
-    const docs = await generateFunctionDocs([privateFn], mockCtx, provider);
+    const docs = await generateFunctionDocs([privateFn], '', mockCtx, provider);
     expect(docs).toHaveLength(0);
   });
 });

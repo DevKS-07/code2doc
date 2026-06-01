@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { FunctionDoc, ModuleDoc, RepoDoc } from '../../types';
 
 export function formatFunctionDoc(doc: FunctionDoc): string {
@@ -43,6 +44,27 @@ export function formatModuleDoc(doc: ModuleDoc): string {
     '',
     ...fnSection,
   ].join('\n');
+}
+
+export function formatFunctionAggregation(filePath: string, rootDir: string, functions: FunctionDoc[]): string {
+  const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
+  const moduleLink = `../modules/${rel.replace(/\.(ts|tsx|js|jsx)$/, '.md')}`;
+  const lines = [
+    `# Functions — \`${rel}\``,
+    '',
+    `[← Back to module](${moduleLink})`,
+    '',
+  ];
+  if (functions.length === 0) {
+    lines.push('*No functions in this file.*');
+  } else {
+    for (const fn of functions) lines.push(formatFunctionDoc(fn), '');
+  }
+  return lines.join('\n');
+}
+
+export function formatArchitectureDoc(architecture: string): string {
+  return [`# Architecture`, '', architecture].join('\n');
 }
 
 export function formatRepoDoc(doc: RepoDoc): string {

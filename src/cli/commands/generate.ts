@@ -9,12 +9,14 @@ export async function generateCommand(options: {
   dir?: string;
   provider?: string;
   format?: string;
+  fullGraph?: boolean;
 }): Promise<void> {
   const rootDir = path.resolve(options.dir ?? process.cwd());
   const config = loadConfig(rootDir);
 
   if (options.provider) config.llm.provider = options.provider as typeof config.llm.provider;
   if (options.format) config.output.format = options.format as typeof config.output.format;
+  if (options.fullGraph) config.output.fullGraph = true;
 
   logger.setLevel(config.logLevel);
   logger.info(`Generating documentation for ${rootDir}`);

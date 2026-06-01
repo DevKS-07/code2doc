@@ -29,6 +29,7 @@ export function buildCLI(): Command {
       "LLM provider: openai | anthropic | local | mock",
     )
     .option("-f, --format <fmt>", "Output format: markdown | html | json")
+    .option("--full-graph", "Include all nodes in dependency graph diagrams")
     .action(generateCommand);
 
   program

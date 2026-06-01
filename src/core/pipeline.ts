@@ -5,16 +5,19 @@ import { buildRelativeHashMap } from '../utils/hash';
 import { parseFiles } from '../parser';
 import { buildFullGraph } from '../graph/graphBuilder';
 import { buildContext as buildRetrieverContext } from '../retriever/contextBuilder';
+import { topologicalSort } from '../retriever/graphTraversal';
 import { generateModuleDoc } from '../generator/moduleDocs';
 import { generateRepoDoc } from '../generator/readmeGenerator';
 import {
   generateMermaidDependencyDiagram,
   generateMermaidCallDiagram,
+  generateMermaidArchitectureDiagram,
+  generateD3Html,
 } from '../generator/diagramGenerator';
 import { generateExplain } from '../generator/explainGenerator';
 import { runTask } from './taskRunner';
 import { logger } from '../utils/logger';
-import { ModuleDoc } from '../types';
+import { ModuleDoc, ParsedFile } from '../types';
 import { computeDiff } from '../semantic/diffEngine';
 
 export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
@@ -63,15 +66,31 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
   const cachedModuleDocs: Record<string, ModuleDoc> = cachedSummaries?.moduleDocs ?? {};
   const redocumentSet = new Set(diffResult.redocument);
   const emptySummaries = { functions: {}, modules: {} };
+
+  // Sort parsedFiles in topological order so dependencies are documented first
+  const sortedIds = topologicalSort(diffResult.updatedGraph);
+  const idToParsed = new Map<string, ParsedFile>(
+    parsedFiles.map(f => [path.relative(ctx.rootDir, f.filePath).replace(/\\/g, '/'), f]),
+  );
+  const sortedParsed: ParsedFile[] = [];
+  for (const id of sortedIds) {
+    const f = idToParsed.get(id);
+    if (f) sortedParsed.push(f);
+  }
+  // Append any files not in the graph (edge case: parse but no graph node)
+  for (const f of parsedFiles) {
+    if (!sortedParsed.includes(f)) sortedParsed.push(f);
+  }
+
   const freshModuleDocs: ModuleDoc[] = [];
 
-  for (const parsed of parsedFiles) {
+  for (const parsed of sortedParsed) {
     const relPath = path.relative(ctx.rootDir, parsed.filePath).replace(/\\/g, '/');
 
     if (!redocumentSet.has(relPath) && cachedModuleDocs[relPath]) {
-      // Unchanged — use cached doc, skip LLM
       freshModuleDocs.push(cachedModuleDocs[relPath]);
       ctx.writer.writeModuleDoc(cachedModuleDocs[relPath]);
+      ctx.writer.writeFunctionAggregation(cachedModuleDocs[relPath]);
       continue;
     }
 
@@ -88,6 +107,7 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
       ctx.config.output.includePrivate,
     );
     ctx.writer.writeModuleDoc(doc);
+    ctx.writer.writeFunctionAggregation(doc);
     freshModuleDocs.push(doc);
     cachedModuleDocs[relPath] = doc;
   }
@@ -109,19 +129,29 @@ export async function runGeneratePipeline(ctx: PipelineContext): Promise<void> {
     moduleDocs: cachedModuleDocs,
   });
 
-  // ── README + diagrams ─────────────────────────────────────────────────────
+  // ── README + ARCHITECTURE + diagrams ─────────────────────────────────────
   const repoName = path.basename(ctx.rootDir);
   const repoDoc = await runTask('Generating README', () =>
-    generateRepoDoc(freshModuleDocs, repoName, ctx.llm),
+    generateRepoDoc(freshModuleDocs, repoName, diffResult.updatedGraph, parsedFiles, ctx.rootDir, ctx.llm),
   );
   ctx.writer.writeRepoDoc(repoDoc);
+  ctx.writer.writeArchitectureDoc(repoDoc.architecture);
 
   await runTask('Writing diagrams', async () => {
+    const graphOptions = { fullGraph: ctx.config.output.fullGraph };
     ctx.writer.writeDiagram(
       'dependency-graph',
-      generateMermaidDependencyDiagram(diffResult.updatedGraph),
+      generateMermaidDependencyDiagram(diffResult.updatedGraph, graphOptions),
     );
     ctx.writer.writeDiagram('call-graph', generateMermaidCallDiagram(diffResult.updatedGraph));
+    ctx.writer.writeDiagram(
+      'architecture',
+      generateMermaidArchitectureDiagram(diffResult.updatedGraph),
+    );
+    ctx.writer.writeInteractiveGraph(
+      'dependency-graph',
+      generateD3Html(diffResult.updatedGraph, graphOptions),
+    );
   });
 
   logger.success(`Documentation written to ${ctx.config.output.dir}`);
